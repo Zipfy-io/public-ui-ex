@@ -1,0 +1,175 @@
+"use client";
+
+/**
+ * Port of upstream `components/layouts/mobile-header.tsx` (pin `ed19717`) —
+ * the fixed mobile top bar: dataroom title with the back chevron inside a
+ * dataroom, the Papermark wordmark otherwise, and the account dropdown
+ * (theme submenu, user settings, support, referrals, log out).
+ *
+ * Folds: the auth session reads the mock session store; the Pages Router
+ * route probes fold to real pathnames; the sign-out seam navigates home
+ * (the mock domain has no server session to destroy).
+ */
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+
+import {
+  ChevronLeftIcon,
+  CircleUserRound,
+  GiftIcon,
+  LogOut,
+  MailIcon,
+} from "lucide-react";
+import { toast } from "sonner";
+
+import { IS_REFERRALS_ENABLED } from "@/lib/constants";
+import { ModeToggle } from "@/components/theme-toggle";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { useDataroom } from "@/mocks/hooks/use-mock-datarooms";
+import { useMockSession } from "@/mocks/hooks/use-mock-session";
+
+export function MobileHeader() {
+  const { currentUser } = useMockSession();
+  const pathname = usePathname();
+
+  const dataroomId = pathname.startsWith("/datarooms/")
+    ? (pathname.split("/").filter(Boolean)[1] ?? "")
+    : "";
+  const inDataroom = pathname.startsWith("/datarooms/") && !!dataroomId;
+  const { dataroom } = useDataroom(inDataroom ? dataroomId : undefined);
+
+  return (
+    <header className="fixed inset-x-0 top-0 z-50 flex flex-col border-b border-border bg-background pt-[env(safe-area-inset-top,0px)] md:hidden">
+      <div className="flex h-14 shrink-0 touch-manipulation items-center justify-between gap-2 px-4">
+        {inDataroom && dataroom?.name ? (
+          <div className="flex min-w-0 flex-1 items-center gap-1">
+            <Link
+              href="/datarooms"
+              className="-ml-1 flex shrink-0 items-center justify-center rounded-md p-1 text-muted-foreground active:bg-muted"
+              aria-label="Back to datarooms"
+            >
+              <ChevronLeftIcon className="h-5 w-5" />
+            </Link>
+            <p className="min-w-0 truncate text-base font-semibold tracking-tight text-foreground">
+              {dataroom.name}
+            </p>
+          </div>
+        ) : (
+          <Link
+            href="/dashboard"
+            className="text-xl font-bold tracking-tighter text-foreground"
+          >
+            Papermark
+          </Link>
+        )}
+
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              className="rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <Avatar className="h-8 w-8">
+                <AvatarImage
+                  src={currentUser.image || ""}
+                  alt={currentUser.name || ""}
+                />
+                <AvatarFallback className="text-xs">
+                  {currentUser.name?.charAt(0) ||
+                    currentUser.email?.charAt(0)}
+                </AvatarFallback>
+              </Avatar>
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent
+            collisionPadding={{
+              top: 8,
+              bottom: 8,
+              left: 12,
+              right: 12,
+            }}
+            className="w-56 rounded-lg"
+            side="bottom"
+            align="end"
+            sideOffset={8}
+          >
+            <DropdownMenuLabel className="p-0 font-normal">
+              <div className="flex items-center gap-2 px-2 py-1.5 text-left text-sm">
+                <Avatar className="h-8 w-8 rounded-lg">
+                  <AvatarImage
+                    src={currentUser.image || ""}
+                    alt={currentUser.name || ""}
+                  />
+                  <AvatarFallback className="rounded-lg">
+                    {currentUser.name?.charAt(0) ||
+                      currentUser.email?.charAt(0)}
+                  </AvatarFallback>
+                </Avatar>
+                <div className="grid flex-1 text-left text-sm leading-tight">
+                  <span className="truncate font-semibold">
+                    {currentUser.name || ""}
+                  </span>
+                  <span className="truncate text-xs text-muted-foreground">
+                    {currentUser.email || ""}
+                  </span>
+                </div>
+              </div>
+            </DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            <ModeToggle />
+            <DropdownMenuGroup>
+              <Link href="/account/general">
+                <DropdownMenuItem>
+                  <CircleUserRound className="mr-2 h-4 w-4" />
+                  User Settings
+                </DropdownMenuItem>
+              </Link>
+            </DropdownMenuGroup>
+            <DropdownMenuSeparator />
+            <DropdownMenuGroup>
+              <DropdownMenuItem
+                onClick={() => {
+                  navigator.clipboard.writeText("support@papermark.com");
+                  toast.success("support@papermark.com copied to clipboard");
+                }}
+              >
+                <MailIcon className="mr-2 h-4 w-4" />
+                Contact Support
+              </DropdownMenuItem>
+              {IS_REFERRALS_ENABLED ? (
+                <Link href="/partners">
+                  <DropdownMenuItem>
+                    <GiftIcon className="mr-2 h-4 w-4" />
+                    Earn and Refer
+                  </DropdownMenuItem>
+                </Link>
+              ) : null}
+            </DropdownMenuGroup>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              onClick={() => {
+                // Sign-out seam: the mock domain has no server session to
+                // destroy — navigating home re-enters through the public
+                // surface (the upstream callbackUrl fold).
+                window.location.href = "/";
+              }}
+            >
+              <LogOut className="mr-2 h-4 w-4" />
+              Log out
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+    </header>
+  );
+}

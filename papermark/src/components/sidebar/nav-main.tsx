@@ -1,0 +1,168 @@
+"use client";
+
+/**
+ * Port of upstream `components/sidebar/nav-main.tsx` (pin `ed19717`) — the
+ * sidebar's main nav list with collapsible sub-items and the plan-gated
+ * disabled rows. Folds: the analytics capture routes through the mock event
+ * sink, the trigger-wrapper upgrade modal folds to a controlled instance,
+ * and the out-of-mock-scope Shimmer surface folds to a plain span (the
+ * "2025 Recap" item never appears in the clone's nav data).
+ */
+
+import Link from "next/link";
+
+import { useState } from "react";
+
+import { ChevronRight, CrownIcon, type LucideIcon } from "lucide-react";
+
+import { cn } from "@/lib/utils";
+import { UpgradePlanModal } from "@/components/features/upgrade-plan-modal";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
+import {
+  SidebarGroup,
+  SidebarMenu,
+  SidebarMenuAction,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarMenuSub,
+  SidebarMenuSubButton,
+  SidebarMenuSubItem,
+} from "@/components/ui/sidebar";
+import { trackMockEvent } from "@/mocks/api/event-sink";
+import { useTeamContext } from "@/mocks/providers/team-provider";
+import type { BasePlan } from "@/mocks/schemas";
+
+export interface NavItem {
+  title: string;
+  url: string;
+  icon: LucideIcon;
+  current?: boolean;
+  isActive?: boolean;
+  disabled?: boolean;
+  plan?: BasePlan;
+  trigger?: string;
+  highlightItem?: string[];
+  items?: {
+    title: string;
+    url: string;
+    current?: boolean;
+  }[];
+}
+
+export function NavMain({ items }: { items: NavItem[] }) {
+  const { currentTeam } = useTeamContext();
+  const [upgrade, setUpgrade] = useState<{ open: boolean; item: NavItem }>({
+    open: false,
+    item: { title: "", url: "", icon: ChevronRight },
+  });
+
+  const handleItemClick = (title: string) => {
+    if (title === "2025 Recap") {
+      void trackMockEvent("YIR: Banner Opened", {
+        source: "sidebar",
+        teamId: currentTeam?.id,
+      });
+    }
+  };
+
+  return (
+    <SidebarGroup>
+      <SidebarMenu className="space-y-0.5 text-foreground">
+        {items.map((item) => (
+          <Collapsible key={item.title} asChild defaultOpen={item.isActive}>
+            <SidebarMenuItem>
+              <SidebarMenuButton
+                asChild
+                tooltip={item.title}
+                className={cn(
+                  item.current &&
+                    item.items?.length &&
+                    "rounded-md bg-gray-200 font-semibold dark:bg-secondary",
+                  item.current &&
+                    !item.items?.length &&
+                    "rounded-md bg-gray-200 font-semibold dark:bg-secondary",
+                )}
+              >
+                {item.disabled ? (
+                  <div
+                    className="peer/menu-button flex w-full items-center gap-2 overflow-hidden rounded-md p-2 text-left text-sm text-muted-foreground outline-none ring-sidebar-ring transition-[width,height,padding] hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 group-has-[[data-sidebar=menu-action]]/menu-item:pr-8 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[active=true]:bg-sidebar-accent data-[active=true]:font-medium data-[active=true]:text-sidebar-accent-foreground data-[state=open]:hover:bg-sidebar-accent data-[state=open]:hover:text-sidebar-accent-foreground group-data-[collapsible=icon]:!size-8 group-data-[collapsible=icon]:!p-2 [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0"
+                    onClick={() => setUpgrade({ open: true, item })}
+                  >
+                    <item.icon />
+                    <span
+                      className="flex flex-row items-center gap-2 group-data-[collapsible=icon]:hidden"
+                      id={item.plan}
+                    >
+                      {item.title}
+                      <CrownIcon className="!size-4" />
+                    </span>
+                  </div>
+                ) : (
+                  <Link
+                    href={item.url}
+                    className="p-2"
+                    onClick={() => handleItemClick(item.title)}
+                  >
+                    <item.icon
+                      className={cn(
+                        item.title === "2025 Recap" &&
+                          "text-orange-500 dark:text-orange-400",
+                      )}
+                    />
+                    {/* The upstream Shimmer treatment folds to a plain span —
+                        the out-of-mock-scope recap shimmer surface is absent,
+                        and the "2025 Recap" item never appears in the clone's
+                        nav data. */}
+                    <span>{item.title}</span>
+                  </Link>
+                )}
+              </SidebarMenuButton>
+              {!item.disabled && item.items?.length ? (
+                <>
+                  <CollapsibleTrigger asChild>
+                    <SidebarMenuAction className="data-[state=open]:rotate-90">
+                      <ChevronRight />
+                      <span className="sr-only">Toggle</span>
+                    </SidebarMenuAction>
+                  </CollapsibleTrigger>
+                  <CollapsibleContent>
+                    <SidebarMenuSub>
+                      {item.items?.map((subItem) => (
+                        <SidebarMenuSubItem
+                          key={subItem.title}
+                          className={cn(
+                            subItem.current &&
+                              "rounded-md bg-gray-200 font-semibold dark:bg-secondary",
+                          )}
+                        >
+                          <SidebarMenuSubButton asChild>
+                            <Link href={subItem.url}>
+                              <span>{subItem.title}</span>
+                            </Link>
+                          </SidebarMenuSubButton>
+                        </SidebarMenuSubItem>
+                      ))}
+                    </SidebarMenuSub>
+                  </CollapsibleContent>
+                </>
+              ) : null}
+            </SidebarMenuItem>
+          </Collapsible>
+        ))}
+      </SidebarMenu>
+
+      {/* The disabled rows' plan gate folds to one shared controlled
+          instance (pitfall-114); the highlightItem arrays drop. */}
+      <UpgradePlanModal
+        open={upgrade.open}
+        setOpen={(open) => setUpgrade((prev) => ({ ...prev, open }))}
+        clickedPlan={upgrade.item.plan ?? "business"}
+        trigger={upgrade.item.trigger}
+      />
+    </SidebarGroup>
+  );
+}
